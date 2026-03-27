@@ -1,0 +1,25 @@
+{
+  "name": "Extubación Neurocrítica UCI",
+  "short_name": "ExPreS UCI",
+  "description": "Calculadora de pronóstico de extubación para pacientes neurocríticos. VISAGE + ExPreS + SBT.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#f0f4f8",
+  "theme_color": "#0f766e",
+  "orientation": "portrait",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

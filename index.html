@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+
+  <!-- ── PWA Meta Tags ── -->
+  <title>Extubación Neurocrítica UCI</title>
+  <meta name="description" content="Calculadora de pronóstico de extubación neurocrítica. VISAGE + ExPreS + SBT."/>
+  <meta name="theme-color" content="#0f766e"/>
+
+  <!-- iOS PWA -->
+  <meta name="apple-mobile-web-app-capable" content="yes"/>
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"/>
+  <meta name="apple-mobile-web-app-title" content="ExPreS UCI"/>
+  <link rel="apple-touch-icon" href="icons/icon-180.png"/>
+
+  <!-- Manifest & favicon -->
+  <link rel="manifest" href="manifest.json"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png"/>
+
+  <!-- Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+
+  <style>
+    :root {
+      --bg:       #f0f4f8;
+      --white:    #ffffff;
+      --surface:  #f8fafc;
+      --border:   #e2e8f0;
+      --text:     #1e293b;
+      --muted:    #64748b;
+      --light:    #94a3b8;
+      --teal:     #0d9488;
+      --teal-lt:  #ccfbf1;
+      --teal-dk:  #0f766e;
+      --blue:     #2563eb;
+      --blue-lt:  #dbeafe;
+      --red:      #dc2626;
+      --red-lt:   #fee2e2;
+      --amber:    #d97706;
+      --amber-lt: #fef3c7;
+      --green:    #16a34a;
+      --green-lt: #dcfce7;
+      --mono:     'JetBrains Mono', monospace;
+      --sans:     'Inter', sans-serif;
+      --radius:   14px;
+      --shadow:   0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.05);
+      --safe-top: env(safe-area-inset-top);
+      --safe-bot: env(safe-area-inset-bottom);
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: calc(48px + var(--safe-bot));
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ── Top bar ── */
+    .topbar {
+      background: var(--teal-dk);
+      padding: calc(14px + var(--safe-top)) 18px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky; top: 0; z-index: 50;
+    }
+    .topbar-title { font-size: 15px; font-weight: 700; color: #fff; letter-spacing: -.01em; }
+    .topbar-sub   { font-size: 11px; color: rgba(255,255,255,.65); margin-top: 1px; }
+    .topbar-badge { background: rgba(255,255,255,.15); border: 1px solid rgba(255,255,255,.25); border-radius: 20px; padding: 3px 10px; font-size: 10px; color: #fff; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+
+    /* Update banner */
+    #update-banner { display:none; position:fixed; bottom:0; left:0; right:0; background:#1e293b; color:#fff; padding:12px 16px; font-size:13px; z-index:100; display:none; align-items:center; justify-content:space-between; }
+    #update-banner button { background: var(--teal); color:#fff; border:none; border-radius:8px; padding:6px 14px; font-size:12px; font-weight:600; cursor:pointer; }
+
+    /* ── Section labels ── */
+    .section-label { font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; padding: 18px 18px 6px; }
+
+    /* ── Cards ── */
+    .card { background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); margin: 0 12px 10px; overflow: hidden; }
+
+    /* ── Disclaimer ── */
+    .disclaimer-inner { padding: 14px 16px; background: #fffbeb; border-left: 4px solid var(--amber); }
+    .disclaimer-text { font-size: 12px; color: #78350f; line-height: 1.6; margin-bottom: 12px; }
+    .disclaimer-text strong { color: #92400e; }
+    .check-row { display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none; padding: 2px 0; }
+    .check-box { width: 20px; height: 20px; border: 2px solid #d1d5db; border-radius: 5px; background: #fff; flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: all .15s; }
+    .check-row.checked .check-box { background: var(--teal); border-color: var(--teal); }
+    .check-row.checked .check-box::after { content: ''; width: 11px; height: 7px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg) translate(1px,-1px); }
+    .check-label { font-size: 13px; color: #374151; }
+    .check-row.abort .check-box { border-color: #fca5a5; }
+    .check-row.abort.checked .check-box { background: var(--red); border-color: var(--red); }
+
+    /* ── VISAGE ── */
+    .visage-row { display: flex; align-items: center; gap: 10px; padding: 11px 16px; border-bottom: 1px solid var(--border); cursor: pointer; user-select: none; transition: background .12s; }
+    .visage-row:last-of-type { border-bottom: none; }
+    .visage-row:hover { background: #f8fafc; }
+    .vtag { font-family: var(--mono); font-size: 10px; background: var(--blue-lt); color: var(--blue); border-radius: 4px; padding: 2px 6px; font-weight: 500; flex-shrink: 0; width: 32px; text-align: center; }
+    .visage-text { font-size: 13px; color: var(--text); flex: 1; }
+    .visage-check { width: 20px; height: 20px; border: 2px solid #d1d5db; border-radius: 50%; background: #fff; flex-shrink: 0; display: flex; align-items: center; justify-content: center; transition: all .15s; }
+    .visage-row.checked .visage-check { background: var(--blue); border-color: var(--blue); }
+    .visage-row.checked .visage-check::after { content: ''; width: 10px; height: 6px; border-left: 2px solid #fff; border-bottom: 2px solid #fff; transform: rotate(-45deg) translate(1px,-1px); }
+    .visage-row.checked .visage-text { color: var(--blue); font-weight: 500; }
+    .visage-footer { display: flex; align-items: center; gap: 10px; padding: 10px 16px; background: #f1f5f9; border-top: 1px solid var(--border); }
+    .vf-label { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .vf-score { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--blue); transition: color .3s; }
+    .vf-max { font-size: 11px; color: var(--light); }
+    .vf-bar-wrap { flex: 1; height: 5px; background: #e2e8f0; border-radius: 3px; overflow: hidden; }
+    .vf-bar { height: 100%; border-radius: 3px; background: var(--blue); transition: width .4s ease; width: 0; }
+    .vf-cut { font-size: 10px; color: var(--muted); font-weight: 600; }
+
+    /* ── ExPreS params ── */
+    .param-block { border-bottom: 1px solid var(--border); }
+    .param-block:last-child { border-bottom: none; }
+    .param-header { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px 4px; }
+    .param-name { font-size: 13px; font-weight: 600; color: var(--text); }
+    .param-badge { font-family: var(--mono); font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 20px; background: #f1f5f9; color: var(--muted); transition: all .25s; min-width: 60px; text-align: center; }
+    .param-badge.pts-max  { background: #dcfce7; color: #15803d; }
+    .param-badge.pts-high { background: #d1fae5; color: #16a34a; }
+    .param-badge.pts-mid  { background: #fef3c7; color: #b45309; }
+    .param-badge.pts-low  { background: #fee2e2; color: #b91c1c; }
+    .param-badge.pts-zero { background: #fee2e2; color: #b91c1c; }
+    .param-hint { font-size: 11px; color: var(--light); padding: 0 16px 8px; }
+    .param-input-wrap { padding: 0 16px 12px; }
+    .param-input { width: 100%; background: var(--surface); border: 1.5px solid var(--border); border-radius: 10px; padding: 11px 14px; font-family: var(--mono); font-size: 18px; color: var(--text); outline: none; transition: border-color .2s, box-shadow .2s; -moz-appearance: textfield; }
+    .param-input::-webkit-inner-spin-button, .param-input::-webkit-outer-spin-button { -webkit-appearance: none; }
+    .param-input:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(13,148,136,.12); }
+    .param-input.has-val { border-color: #a7f3d0; background: #f0fdf4; }
+    .param-select { width: 100%; background: var(--surface); border: 1.5px solid var(--border); border-radius: 10px; padding: 11px 14px; font-size: 14px; color: var(--text); outline: none; cursor: pointer; transition: border-color .2s; appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+    .param-select:focus { border-color: var(--teal); box-shadow: 0 0 0 3px rgba(13,148,136,.12); }
+    .param-select.has-val { border-color: #a7f3d0; background-color: #f0fdf4; }
+
+    /* Range strip */
+    .range-strip { display: flex; margin: 0 16px 12px; border-radius: 8px; overflow: hidden; height: 28px; font-size: 9.5px; font-weight: 600; font-family: var(--mono); }
+    .rs-seg { flex: 1; display: flex; align-items: center; justify-content: center; color: #374151; cursor: default; text-align: center; line-height: 1.2; transition: outline .1s; }
+    .rs-seg.active { outline: 2.5px solid #1e293b; outline-offset: -2px; border-radius: 3px; }
+
+    /* ExPreS total box */
+    .expres-total-box { background: var(--white); border-radius: var(--radius); box-shadow: var(--shadow); margin: 0 12px 10px; padding: 14px 16px; }
+    .etb-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .etb-label { font-size: 12px; font-weight: 700; color: var(--muted); }
+    .etb-val { font-family: var(--mono); font-size: 28px; font-weight: 700; color: var(--teal); transition: color .3s; }
+    .etb-max { font-size: 12px; color: var(--light); }
+    .etb-interp { margin-left: auto; font-size: 11px; font-weight: 700; color: var(--muted); }
+    .etb-track { height: 10px; background: #e2e8f0; border-radius: 5px; overflow: hidden; margin-bottom: 5px; }
+    .etb-fill { height: 100%; border-radius: 5px; background: var(--teal); width: 0; transition: width .5s ease, background .3s; }
+    .etb-zones { display: flex; justify-content: space-between; font-size: 9px; color: var(--light); font-weight: 600; }
+
+    /* Buttons */
+    .btn-calc { display: flex; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 24px); margin: 4px 12px 10px; background: var(--teal-dk); color: #fff; border: none; border-radius: var(--radius); padding: 16px; font-family: var(--sans); font-size: 15px; font-weight: 700; cursor: pointer; transition: all .2s; box-shadow: 0 4px 14px rgba(15,118,110,.35); }
+    .btn-calc:hover { background: var(--teal); transform: translateY(-1px); }
+    .btn-calc:active { transform: none; }
+
+    /* Result */
+    .result-panel { margin: 0 12px 10px; border-radius: var(--radius); padding: 16px; display: none; animation: fadeUp .3s ease; }
+    @keyframes fadeUp { from { opacity:0; transform:translateY(6px) } to { opacity:1; transform:none } }
+    .result-panel.success { background: var(--green-lt); border: 1.5px solid #86efac; }
+    .result-panel.warn    { background: var(--amber-lt); border: 1.5px solid #fcd34d; }
+    .result-panel.danger  { background: var(--red-lt);   border: 1.5px solid #fca5a5; }
+    .rp-header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+    .rp-icon { font-size: 26px; }
+    .rp-title { font-size: 15px; font-weight: 700; }
+    .result-panel.success .rp-title { color: #14532d; }
+    .result-panel.warn    .rp-title { color: #78350f; }
+    .result-panel.danger  .rp-title { color: #7f1d1d; }
+    .rp-chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+    .rp-chip { background: rgba(255,255,255,.7); border-radius: 10px; padding: 9px 12px; text-align: center; }
+    .rp-chip-val { font-family: var(--mono); font-size: 22px; font-weight: 700; }
+    .rp-chip-lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-top: 2px; }
+    .rp-chip-cut { font-size: 10px; color: var(--light); }
+    .rp-note { font-size: 12px; color: #374151; line-height: 1.65; border-top: 1px solid rgba(0,0,0,.07); padding-top: 10px; }
+
+    .btn-copy { display: none; align-items: center; justify-content: center; gap: 8px; width: calc(100% - 24px); margin: 0 12px 10px; background: transparent; border: 1.5px solid #86efac; color: var(--green); border-radius: var(--radius); padding: 13px; font-size: 13px; font-weight: 600; cursor: pointer; transition: all .2s; }
+    .btn-copy:hover { background: var(--green-lt); }
+
+    .footer { text-align: center; font-size: 10.5px; color: var(--light); padding: 12px 20px; line-height: 1.8; }
+  </style>
+</head>
+<body>
+
+<!-- Update banner (shown when new version is available) -->
+<div id="update-banner" style="display:none;">
+  <span>🔄 Nueva versión disponible</span>
+  <button onclick="window.location.reload()">Actualizar</button>
+</div>
+
+<!-- Top bar -->
+<div class="topbar">
+  <div>
+    <div class="topbar-title">Extubación Neurocrítica</div>
+    <div class="topbar-sub">VISAGE · ExPreS · SBT</div>
+  </div>
+  <div class="topbar-badge">UCI</div>
+</div>
+
+<!-- Disclaimer -->
+<div class="section-label">Aviso</div>
+<div class="card">
+  <div class="disclaimer-inner">
+    <p class="disclaimer-text"><strong>Herramienta de apoyo clínico.</strong> Basada en Kadri et al. (J Neurocrit Care, 2025) y Baptistella et al. (PLoS ONE, 2021). No sustituye el juicio clínico del médico tratante.</p>
+    <div class="check-row" id="row-disc" onclick="toggleDisc()">
+      <div class="check-box" id="disc-box"></div>
+      <span class="check-label">Acepto los términos de uso</span>
+    </div>
+  </div>
+</div>
+
+<!-- SBT -->
+<div class="section-label">Paso 1 — Prueba de Respiración Espontánea (SBT)</div>
+<div class="card" style="padding:6px 0;">
+  <div class="check-row abort" onclick="toggleAbort(this)" style="padding:11px 16px;border-bottom:1px solid var(--border);">
+    <div class="check-box"></div><span class="check-label">FR &lt; 8 ó &gt; 35 rpm (≥ 5 min)</span>
+  </div>
+  <div class="check-row abort" onclick="toggleAbort(this)" style="padding:11px 16px;border-bottom:1px solid var(--border);">
+    <div class="check-box"></div><span class="check-label">SpO₂ &lt; 88% (≥ 5 min)</span>
+  </div>
+  <div class="check-row abort" onclick="toggleAbort(this)" style="padding:11px 16px;border-bottom:1px solid var(--border);">
+    <div class="check-box"></div><span class="check-label">Deterioro neurológico agudo</span>
+  </div>
+  <div class="check-row abort" onclick="toggleAbort(this)" style="padding:11px 16px;border-bottom:1px solid var(--border);">
+    <div class="check-box"></div><span class="check-label">Arritmia cardíaca aguda</span>
+  </div>
+  <div class="check-row abort" onclick="toggleAbort(this)" style="padding:11px 16px;">
+    <div class="check-box"></div><span class="check-label">≥ 2 signos de distrés (accesorios, diaforesis, paradoja abdominal, taquicardia)</span>
+  </div>
+</div>
+
+<!-- VISAGE -->
+<div class="section-label">Paso 2 — Escala VISAGE <span style="font-weight:400;text-transform:none;letter-spacing:0;">(Asehnoune et al., 2017)</span></div>
+<div class="card" style="padding:0;">
+  <div class="visage-row" onclick="toggleVisage(this)">
+    <span class="vtag">V</span><span class="visage-text">Persecución visual fluida</span><div class="visage-check"></div>
+  </div>
+  <div class="visage-row" onclick="toggleVisage(this)">
+    <span class="vtag">I</span><span class="visage-text">Intento de deglución espontánea</span><div class="visage-check"></div>
+  </div>
+  <div class="visage-row" onclick="toggleVisage(this)">
+    <span class="vtag">A</span><span class="visage-text">Edad &lt; 40 años</span><div class="visage-check"></div>
+  </div>
+  <div class="visage-row" onclick="toggleVisage(this)">
+    <span class="vtag">GE</span><span class="visage-text">GCS motor &gt; 10 puntos</span><div class="visage-check"></div>
+  </div>
+  <div class="visage-footer">
+    <span class="vf-label">VISAGE</span>
+    <span class="vf-score" id="v-val">0</span>
+    <span class="vf-max">/4</span>
+    <div class="vf-bar-wrap"><div class="vf-bar" id="v-bar"></div></div>
+    <span class="vf-cut">≥3 éxito</span>
+  </div>
+</div>
+
+<!-- ExPreS -->
+<div class="section-label">Paso 3 — ExPreS <span style="font-weight:400;text-transform:none;letter-spacing:0;">(Baptistella et al., 2021)</span></div>
+<div class="card" style="padding:0;">
+
+  <div class="param-block">
+    <div class="param-header"><span class="param-name">RSBI en SBT</span><span class="param-badge" id="b-rsbi">— / 25</span></div>
+    <div class="param-hint">FR ÷ VT · respiraciones/min/L · Máx 25 pts</div>
+    <div class="param-input-wrap">
+      <input class="param-input" type="number" id="i-rsbi" placeholder="ej. 45" min="0" inputmode="decimal" oninput="onVal('rsbi')"/>
+    </div>
+    <div class="range-strip" id="strip-rsbi">
+      <div class="rs-seg" style="background:#bbf7d0;" data-val="25">≤42<br>25pts</div>
+      <div class="rs-seg" style="background:#d1fae5;" data-val="20">43–54<br>20pts</div>
+      <div class="rs-seg" style="background:#fef3c7;" data-val="10">55–76<br>10pts</div>
+      <div class="rs-seg" style="background:#fed7aa;" data-val="5">77–90<br>5pts</div>
+      <div class="rs-seg" style="background:#fecaca;" data-val="0">≥91<br>0pts</div>
+    </div>
+  </div>
+
+  <div class="param-block">
+    <div class="param-header"><span class="param-name">Compliance dinámica</span><span class="param-badge" id="b-comp">— / 15</span></div>
+    <div class="param-hint">VT ÷ (P<sub>pico</sub> − PEEP) · mL/cmH₂O · Máx 15 pts</div>
+    <div class="param-input-wrap">
+      <input class="param-input" type="number" id="i-comp" placeholder="ej. 55" min="0" inputmode="decimal" oninput="onVal('comp')"/>
+    </div>
+    <div class="range-strip" id="strip-comp">
+      <div class="rs-seg" style="background:#bbf7d0;" data-val="15">≥63<br>15pts</div>
+      <div class="rs-seg" style="background:#d1fae5;" data-val="10">51–62<br>10pts</div>
+      <div class="rs-seg" style="background:#fef3c7;" data-val="7">43–50<br>7pts</div>
+      <div class="rs-seg" style="background:#fed7aa;" data-val="3">32–42<br>3pts</div>
+      <div class="rs-seg" style="background:#fecaca;" data-val="0">&lt;32<br>0pts</div>
+    </div>
+  </div>
+
+  <div class="param-block">
+    <div class="param-header"><span class="param-name">Días de VM</span><span class="param-badge" id="b-dias">— / 10</span></div>
+    <div class="param-hint">Días totales en ventilación mecánica invasiva · Máx 10 pts</div>
+    <div class="param-input-wrap">
+      <input class="param-input" type="number" id="i-dias" placeholder="ej. 4" min="1" step="1" inputmode="numeric" oninput="onVal('dias')"/>
+    </div>
+    <div class="range-strip" id="strip-dias">
+      <div class="rs-seg" style="background:#bbf7d0;" data-val="10">1–3<br>10pts</div>
+      <div class="rs-seg" style="background:#d1fae5;" data-val="7">4–5<br>7pts</div>
+      <div class="rs-seg" style="background:#fef3c7;" data-val="4">6–8<br>4pts</div>
+      <div class="rs-seg" style="background:#fed7aa;" data-val="1">9–10<br>1pt</div>
+      <div class="rs-seg" style="background:#fecaca;" data-val="0">≥11<br>0pts</div>
+    </div>
+  </div>
+
+  <div class="param-block">
+    <div class="param-header"><span class="param-name">GCS estimado (eGCS)</span><span class="param-badge" id="b-gcs">— / 10</span></div>
+    <div class="param-hint">Escala de Coma de Glasgow estimada · Máx 10 pts</div>
+    <div class="param-input-wrap">
+      <input class="param-input" type="number" id="i-gcs" placeholder="ej. 13.5" min="3" max="15" step="0.1" inputmode="decimal" oninput="onVal('gcs')"/>
+    </div>
+    <div class="range-strip" id="strip-gcs">
+      <div class="rs-seg" style="background:#bbf7d0;" data-val="10">≥13.5<br>10pts</div>
+      <div class="rs-seg" style="background:#d1fae5;" data-val="6">11.7–13.4<br>6pts</div>
+      <div class="rs-seg" style="background:#fef3c7;" data-val="3">8.9–11.6<br>3pts</div>
+      <div class="rs-seg" style="background:#fecaca;" data-val="0">&lt;8.9<br>0pts</div>
+    </div>
+  </div>
+
+  <div class="param-block">
+    <div class="param-header"><span class="param-name">Fuerza muscular (MRC)</span><span class="param-badge" id="b-mrc">— / 10</span></div>
+    <div class="param-hint">Medical Research Council Scale · 0 – 60 puntos · Máx 10 pts</div>
+    <div class="param-input-wrap">
+      <input class="param-input" type="number" id="i-mrc" placeholder="ej. 48" min="0" max="60" step="1" inputmode="numeric" oninput="onVal('mrc')"/>
+    </div>
+    <div class="range-strip" id="strip-mrc">
+      <div class="rs-seg" style="background:#bbf7d0;" data-val="10">49–60<br>10pts</div>
+      <div class="rs-seg" style="background:#d1fae5;" data-val="7">37–48<br>7pts</div>
+      <div class="rs-seg" style="background:#fef3c7;" data-val="4">25–36<br>4pts</div>
+      <div class="rs-seg" style="background:#fed7aa;" data-val="1">13–24<br>1pt</div>
+      <div class="rs-seg" style="background:#fecaca;" data-val="0">0–12<br>0pts</div>
+    </div>
+  </div>
+
+  <div class="param-block">
+    <div class="param-header"><span class="param-name">Hematocrito</span><span class="param-badge" id="b-hto">— / 10</span></div>
+    <div class="param-hint">Porcentaje (%) · Máx 10 pts</div>
+    <div class="param-input-wrap">
+      <input class="param-input" type="number" id="i-hto" placeholder="ej. 35" min="0" max="70" inputmode="decimal" oninput="onVal('hto')"/>
+    </div>
+    <div class="range-strip" id="strip-hto">
+      <div class="rs-seg" style="background:#bbf7d0;" data-val="10">≥37<br>10pts</div>
+      <div class="rs-seg" style="background:#d1fae5;" data-val="7">32–36<br>7pts</div>
+      <div class="rs-seg" style="background:#fef3c7;" data-val="3">26–31<br>3pts</div>
+      <div class="rs-seg" style="background:#fed7aa;" data-val="1">22–25<br>1pt</div>
+      <div class="rs-seg" style="background:#fecaca;" data-val="0">&lt;22<br>0pts</div>
+    </div>
+  </div>
+
+  <div class="param-block">
+    <div class="param-header"><span class="param-name">Creatinina sérica</span><span class="param-badge" id="b-cr">— / 10</span></div>
+    <div class="param-hint">mg/dL · Máx 10 pts</div>
+    <div class="param-input-wrap">
+      <input class="param-input" type="number" id="i-cr" placeholder="ej. 0.9" min="0" step="0.01" inputmode="decimal" oninput="onVal('cr')"/>
+    </div>
+    <div class="range-strip" id="strip-cr">
+      <div class="rs-seg" style="background:#bbf7d0;" data-val="10">≤0.99<br>10pts</div>
+      <div class="rs-seg" style="background:#d1fae5;" data-val="7">1.0–1.2<br>7pts</div>
+      <div class="rs-seg" style="background:#fef3c7;" data-val="4">1.3–1.5<br>4pts</div>
+      <div class="rs-seg" style="background:#fed7aa;" data-val="1">1.6–2.9<br>1pt</div>
+      <div class="rs-seg" style="background:#fecaca;" data-val="0">≥3<br>0pts</div>
+    </div>
+  </div>
+
+  <div class="param-block">
+    <div class="param-header"><span class="param-name">Comorbilidad neurológica</span><span class="param-badge" id="b-neuro">— / 10</span></div>
+    <div class="param-hint">Enfermedad neurológica de base preexistente · Máx 10 pts</div>
+    <div class="param-input-wrap">
+      <select class="param-select" id="i-neuro" onchange="onVal('neuro')">
+        <option value="">Seleccionar...</option>
+        <option value="no">No — 10 pts</option>
+        <option value="si">Sí — 0 pts</option>
+      </select>
+    </div>
+  </div>
+
+</div>
+
+<!-- ExPreS total -->
+<div class="expres-total-box">
+  <div class="etb-row">
+    <span class="etb-label">TOTAL ExPreS</span>
+    <span class="etb-val" id="expres-total">—</span>
+    <span class="etb-max">/ 100</span>
+    <span class="etb-interp" id="expres-interp">—</span>
+  </div>
+  <div class="etb-track"><div class="etb-fill" id="expres-bar"></div></div>
+  <div class="etb-zones">
+    <span>0</span>
+    <span style="color:#b45309;">44 — bajo</span>
+    <span style="color:#b45309;">58 — intermedio</span>
+    <span style="color:#16a34a;">59+ — éxito</span>
+    <span>100</span>
+  </div>
+</div>
+
+<!-- Calculate -->
+<button class="btn-calc" onclick="calcular()">
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 12l2 2 4-4"/><circle cx="12" cy="12" r="10"/></svg>
+  Calcular Pronóstico
+</button>
+
+<!-- Result -->
+<div class="result-panel" id="result-panel">
+  <div class="rp-header">
+    <span class="rp-icon" id="rp-icon"></span>
+    <span class="rp-title" id="rp-title"></span>
+  </div>
+  <div class="rp-chips" id="rp-chips" style="display:none;">
+    <div class="rp-chip">
+      <div class="rp-chip-val" id="chip-v">—</div>
+      <div class="rp-chip-lbl">VISAGE</div>
+      <div class="rp-chip-cut">corte ≥ 3</div>
+    </div>
+    <div class="rp-chip">
+      <div class="rp-chip-val" id="chip-e">—</div>
+      <div class="rp-chip-lbl">ExPreS</div>
+      <div class="rp-chip-cut">corte ≥ 59</div>
+    </div>
+  </div>
+  <p class="rp-note" id="rp-note"></p>
+</div>
+
+<button class="btn-copy" id="btn-copy" onclick="copiar()">
+  📋 Copiar nota para expediente
+</button>
+
+<div class="footer">
+  Kadri et al. J Neurocrit Care 2025;18(1):16-22<br>
+  Baptistella et al. PLoS ONE 2021;16(3):e0248868<br>
+  Asehnoune et al. Anesthesiology 2017;127:338-46<br>
+  Herramienta de apoyo — el criterio médico prevalece
+</div>
+
+<script>
+/* ── Register Service Worker ── */
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').then(reg => {
+    reg.addEventListener('updatefound', () => {
+      const newSW = reg.installing;
+      newSW.addEventListener('statechange', () => {
+        if (newSW.state === 'installed' && navigator.serviceWorker.controller) {
+          document.getElementById('update-banner').style.display = 'flex';
+        }
+      });
+    });
+  });
+}
+
+/* ── Scoring (Baptistella 2021, Fig 3) ── */
+const SCORING = {
+  rsbi: v => v<=42?25: v<=54?20: v<=76?10: v<=90?5: 0,
+  comp: v => v>=63?15: v>=51?10: v>=43?7:  v>=32?3: 0,
+  dias: v => v<=3?10:  v<=5?7:   v<=8?4:   v<=10?1: 0,
+  gcs:  v => v>=13.5?10: v>=11.7?6: v>=8.9?3: 0,
+  mrc:  v => v>=49?10: v>=37?7:  v>=25?4:  v>=13?1: 0,
+  hto:  v => v>=37?10: v>=32?7:  v>=26?3:  v>=22?1: 0,
+  cr:   v => v<=0.99?10: v<=1.2?7: v<=1.5?4: v<=2.9?1: 0,
+};
+const MAXPTS = { rsbi:25, comp:15, dias:10, gcs:10, mrc:10, hto:10, cr:10 };
+const PARAMS = ['rsbi','comp','dias','gcs','mrc','hto','cr'];
+const TIER = pts => pts>=15?'pts-max': pts>=7?'pts-high': pts>=3?'pts-mid': pts>=1?'pts-low': 'pts-zero';
+
+let discOk = false;
+let textoExp = '';
+
+function toggleDisc() {
+  discOk = !discOk;
+  document.getElementById('row-disc').classList.toggle('checked', discOk);
+}
+function toggleAbort(row) { row.classList.toggle('checked'); }
+function toggleVisage(row) {
+  row.classList.toggle('checked');
+  const cnt = document.querySelectorAll('.visage-row.checked').length;
+  const el = document.getElementById('v-val');
+  const bar = document.getElementById('v-bar');
+  el.textContent = cnt;
+  el.style.color = cnt>=3?'#1d4ed8': cnt>=2?'#92400e':'#2563eb';
+  bar.style.width = (cnt/4*100)+'%';
+  bar.style.background = cnt>=3?'#2563eb': cnt>=2?'#d97706':'#93c5fd';
+}
+
+function onVal(key) {
+  if (key === 'neuro') {
+    const sel = document.getElementById('i-neuro');
+    const val = sel.value;
+    const pts = val===''?null: val==='no'?10:0;
+    const badge = document.getElementById('b-neuro');
+    sel.classList.toggle('has-val', val!=='');
+    badge.textContent = pts===null ? '— / 10' : pts+' / 10';
+    badge.className = 'param-badge' + (pts===null?'': ' '+(pts===10?'pts-max':'pts-zero'));
+    updateTotal(); return;
+  }
+  const inp = document.getElementById('i-'+key);
+  const raw = inp.value.trim();
+  const badge = document.getElementById('b-'+key);
+  const strip = document.getElementById('strip-'+key);
+  const max = MAXPTS[key];
+  inp.classList.toggle('has-val', raw!=='');
+  if (raw===''||isNaN(parseFloat(raw))) {
+    badge.textContent = '— / '+max; badge.className='param-badge';
+    strip.querySelectorAll('.rs-seg').forEach(s=>s.classList.remove('active'));
+    updateTotal(); return;
+  }
+  const v = parseFloat(raw);
+  const pts = SCORING[key](v);
+  badge.textContent = pts+' / '+max;
+  badge.className = 'param-badge '+TIER(pts);
+  strip.querySelectorAll('.rs-seg').forEach(seg =>
+    seg.classList.toggle('active', parseInt(seg.dataset.val)===pts));
+  updateTotal();
+}
+
+function updateTotal() {
+  let total=0, complete=true;
+  for (const k of PARAMS) {
+    const raw = document.getElementById('i-'+k).value.trim();
+    if (raw===''||isNaN(parseFloat(raw))) { complete=false; continue; }
+    total += SCORING[k](parseFloat(raw));
+  }
+  const nv = document.getElementById('i-neuro').value;
+  if (!nv) complete=false; else total += nv==='no'?10:0;
+
+  const el = document.getElementById('expres-total');
+  const bar = document.getElementById('expres-bar');
+  const interp = document.getElementById('expres-interp');
+
+  if (complete) {
+    el.textContent = total;
+    const color = total>=59?'#16a34a': total>=45?'#b45309':'#dc2626';
+    el.style.color = color; bar.style.background = color;
+    bar.style.width = total+'%';
+    interp.textContent = total>=59?'✓ Alta prob. éxito': total>=45?'⚠ Intermedio':'✗ Alto riesgo';
+    interp.style.color = color;
+  } else {
+    const partial = total>0;
+    el.textContent = partial ? total+'*':'—';
+    el.style.color = '#0d9488';
+    bar.style.width = (partial?total:0)+'%';
+    bar.style.background='#a7f3d0';
+    interp.textContent = partial?'(parcial)':'—';
+    interp.style.color='#94a3b8';
+  }
+  return { total, complete };
+}
+
+function calcular() {
+  const panel = document.getElementById('result-panel');
+  const btnCopy = document.getElementById('btn-copy');
+  panel.className='result-panel'; panel.style.display='none';
+  btnCopy.style.display='none'; textoExp='';
+  if (!discOk) { alert('Por favor acepta el aviso legal antes de continuar.'); return; }
+  const abortRows = document.querySelectorAll('.check-row.abort.checked');
+  if (abortRows.length>0) {
+    const lista = [...abortRows].map(r=>'  • '+r.querySelector('.check-label').textContent).join('\n');
+    showResult('danger','🛑','SBT FALLIDO — ABORTAR EXTUBACIÓN',
+      `${abortRows.length} criterio(s) de inestabilidad detectados. Suspender extubación de inmediato.`,false);
+    textoExp = buildNota('FALLO',0,0,'',lista,{}); btnCopy.style.display='flex'; return;
+  }
+  const visage = document.querySelectorAll('.visage-row.checked').length;
+  let total=0; const det={};
+  const labels={rsbi:'RSBI en SBT',comp:'Compliance dinámica',dias:'Días de VM',gcs:'eGCS',mrc:'Fuerza MRC',hto:'Hematocrito',cr:'Creatinina'};
+  for (const k of PARAMS) {
+    const raw = document.getElementById('i-'+k).value.trim();
+    if (raw===''||isNaN(parseFloat(raw))) {
+      showResult('warn','⚠️','Dato faltante',`Ingresa el valor de "${labels[k]}" para calcular el ExPreS.`,false); return;
+    }
+    const pts = SCORING[k](parseFloat(raw));
+    det[k]={val:raw, pts}; total+=pts;
+  }
+  const nv = document.getElementById('i-neuro').value;
+  if (!nv) { showResult('warn','⚠️','Dato faltante','Selecciona si existe comorbilidad neurológica.',false); return; }
+  const np = nv==='no'?10:0; det['neuro']={val:nv==='no'?'No':'Sí',pts:np}; total+=np;
+
+  document.getElementById('chip-v').textContent=visage+'/4';
+  document.getElementById('chip-e').textContent=total+'/100';
+  document.getElementById('chip-v').style.color=visage>=3?'#16a34a':visage>=2?'#d97706':'#dc2626';
+  document.getElementById('chip-e').style.color=total>=59?'#16a34a':total>=45?'#d97706':'#dc2626';
+  document.getElementById('rp-chips').style.display='grid';
+
+  let tipo,icon,titulo,nota,pronostico;
+  if (visage>=3&&total>=59) {
+    tipo='success';icon='✅';titulo='ALTA PROBABILIDAD DE ÉXITO (>94%)';
+    nota='Cumple VISAGE ≥3 y ExPreS ≥59. Proceder con extubación bajo vigilancia estrecha. (Kadri et al., 2025)';
+    pronostico='ALTA PROBABILIDAD DE ÉXITO (>94%)';
+  } else if (visage>=3||total>=59) {
+    tipo='warn';icon='⚠️';titulo='RIESGO INTERMEDIO';
+    nota=`Criterios parciales (VISAGE: ${visage}/4, ExPreS: ${total}/100). Si ExPreS 45-58 valorar factores de riesgo y considerar VNI post-extubación.`;
+    pronostico='RIESGO INTERMEDIO';
+  } else {
+    tipo='danger';icon='🔴';titulo='ALTO RIESGO DE FALLA';
+    nota=`No se cumplen criterios (VISAGE: ${visage}/4, ExPreS: ${total}/100). Diferir extubación y reevaluar en 24-48 h.`;
+    pronostico='ALTO RIESGO DE FALLA';
+  }
+  showResult(tipo,icon,titulo,nota,true);
+  textoExp=buildNota('OK',visage,total,pronostico,'',det);
+  btnCopy.style.display='flex';
+}
+
+function showResult(type,icon,title,note,chips) {
+  const p=document.getElementById('result-panel');
+  p.className='result-panel '+type; p.style.display='block';
+  document.getElementById('rp-icon').textContent=icon;
+  document.getElementById('rp-title').textContent=title;
+  document.getElementById('rp-note').textContent=note;
+  if(!chips) document.getElementById('rp-chips').style.display='none';
+  p.scrollIntoView({behavior:'smooth',block:'nearest'});
+}
+
+function buildNota(tipo,visage,expres,pronostico,listaAbort,det) {
+  const fecha=new Date().toLocaleDateString('es-MX',{day:'2-digit',month:'long',year:'numeric'});
+  let t=`EVALUACIÓN DE EXTUBACIÓN NEUROCRÍTICA — UMAE / HE-IMSS\nFecha: ${fecha}\n${'─'.repeat(50)}\n`;
+  if(tipo==='FALLO'){
+    t+=`• SBT: FALLIDA\n  Criterios:\n${listaAbort}\n• Conducta: Extubación abortada.\n`;
+  } else {
+    t+=`• SBT: TOLERADA (sin criterios de aborto)\n\nESCALA VISAGE: ${visage}/4  (corte ≥3)\n\nESCALA ExPreS:\n`;
+    const map={rsbi:['RSBI en SBT (resp/min/L)',25],comp:['Compliance dinámica (mL/cmH₂O)',15],dias:['Días de VM',10],gcs:['eGCS',10],mrc:['Fuerza MRC (0-60)',10],hto:['Hematocrito (%)',10],cr:['Creatinina (mg/dL)',10],neuro:['Comorbilidad neurológica',10]};
+    for(const[k,[lbl,max]]of Object.entries(map)){if(det[k])t+=`  ${lbl}: ${det[k].val} → ${det[k].pts}/${max} pts\n`;}
+    t+=`  ${'─'.repeat(30)}\n  Total: ${expres}/100  (corte ≥59)\n\n→ PRONÓSTICO: ${pronostico}.\n`;
+  }
+  t+=`\nRef: Kadri et al. J Neurocrit Care 2025;18(1):16-22\nHerramienta de apoyo — criterio médico prevalece.`;
+  return t;
+}
+
+function copiar() {
+  navigator.clipboard.writeText(textoExp).then(()=>{
+    const b=document.getElementById('btn-copy');
+    b.textContent='✅ Copiado al portapapeles';
+    setTimeout(()=>{b.innerHTML='📋 Copiar nota para expediente';},2500);
+  }).catch(()=>alert('No se pudo copiar. Verifica permisos del navegador.'));
+}
+</script>
+</body>
+</html>
